@@ -1,0 +1,186 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>EEG 분석 결과</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<header>
+    <div class="logo-area">
+        <div>
+            <h1>EEG Rehabilitation Assessment</h1>
+            <p>뇌파 기반 뇌졸중 재활 상태 평가 시스템</p>
+        </div>
+    </div>
+
+    <nav>
+        <a href="{{ url_for('index') }}">파일 업로드</a>
+        <a href="{{ url_for('result') }}" class="active">분석 결과</a>
+    </nav>
+</header>
+
+<main class="page-container">
+
+    <div class="page-heading">
+        <small>EEG ANALYSIS RESULT</small>
+        <h2>재활 평가 결과</h2>
+        <p>
+            EEG 데이터 분석 결과와
+            환자의 뇌 활성화 정보를 확인할 수 있습니다.
+        </p>
+    </div>
+
+    <div class="content-card">
+
+        <div class="steps">
+            <div class="step active">
+                <div class="step-number">1</div>
+                <span>데이터 업로드</span>
+            </div>
+
+            <div class="step-line"></div>
+
+            <div class="step active">
+                <div class="step-number">2</div>
+                <span>AI 분석</span>
+            </div>
+
+            <div class="step-line"></div>
+
+            <div class="step active">
+                <div class="step-number">3</div>
+                <span>결과 확인</span>
+            </div>
+        </div>
+
+        <section class="result-grid">
+
+            <!-- BRAIN VISUALIZATION -->
+            <div class="panel">
+
+                <div class="panel-header">
+                    <h3>뇌 활성화 시각화</h3>
+                    <span class="panel-tag">MP4 / GIF 지원</span>
+                </div>
+
+                <div class="brain-display" id="brainDisplay">
+
+                    {% if media_type == "mp4" %}
+
+                        <video
+                            id="brainVideo"
+                            controls
+                            autoplay
+                            muted
+                            loop
+                            playsinline
+                            style="width:100%; max-width:100%; height:auto;">
+
+                            <source
+                                src="{{ media_url }}"
+                                type="video/mp4">
+
+                            브라우저에서 동영상을 재생할 수 없습니다.
+                        </video>
+
+                        <p id="mediaError" style="display:none;">
+                            MP4 재생에 실패했습니다. GIF를 불러오는 중입니다.
+                        </p>
+
+                        <img
+                            id="brainGif"
+                            src="{{ url_for('static', filename='videos/brain_activation.gif') }}"
+                            alt="뇌 활성화 GIF"
+                            style="display:none; width:100%; height:auto;">
+
+                    {% elif media_type == "gif" %}
+
+                        <img
+                            src="{{ media_url }}"
+                            alt="뇌 활성화 GIF"
+                            style="width:100%; height:auto;">
+
+                    {% else %}
+
+                        <p>
+                            뇌 활성화 영상 파일이 없습니다.<br>
+                            static/videos 폴더에 MP4 또는 GIF 파일을 넣어주세요.
+                        </p>
+
+                    {% endif %}
+
+                </div>
+
+            </div>
+
+            <!-- REHABILITATION SCORE -->
+            <div class="panel">
+
+                <div class="panel-header">
+                    <h3>재활 평가 결과</h3>
+                </div>
+
+                <div class="score-box">
+
+                    <div class="score-item">
+                        <h4>Fugl-Meyer 점수</h4>
+
+                        <div class="score" id="fmScore">
+                            -- <small>/ 100</small>
+                        </div>
+                    </div>
+
+                    <div class="vertical-line"></div>
+
+                    <div class="score-item">
+                        <h4>평가 결과</h4>
+
+                        <div class="result-status" id="resultStatus">
+                            분석 대기 중
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="info-message">
+                    실제 평가 결과는 AI 분석 API 연결 후 표시됩니다.
+                </div>
+
+            </div>
+
+        </section>
+
+        <div class="result-actions">
+            <a href="{{ url_for('index') }}" class="secondary-button">
+                다른 파일 업로드
+            </a>
+        </div>
+
+    </div>
+
+</main>
+
+<footer>
+    <strong>EEG Rehabilitation Assessment System</strong>
+    <br>
+    AI-Based Stroke Rehabilitation Status Evaluation
+    <br>
+    EEG Data Analysis & Rehabilitation Support
+</footer>
+
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+<script src="{{ url_for('static', filename='js/result-media.js') }}"></script>
+</body>
+</html>

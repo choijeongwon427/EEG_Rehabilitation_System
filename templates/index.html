@@ -1,0 +1,125 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>EEG 파일 업로드</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+<header>
+    <div class="logo-area">
+        <div>
+            <h1>EEG Rehabilitation Assessment</h1>
+            <p>뇌파 기반 뇌졸중 재활 상태 평가 시스템</p>
+        </div>
+    </div>
+
+    <nav>
+    <a href="{{ url_for('index') }}" class="active">파일 업로드</a>
+    <a href="{{ url_for('result') }}">분석 결과</a>
+</nav>
+</header>
+
+<main class="page-container">
+
+    <div class="page-heading">
+        <small>EEG DATA UPLOAD</small>
+        <h2>EEG 데이터 업로드</h2>
+        <p>
+            분석할 환자의 EEG 데이터를 업로드하고
+            AI 재활 평가를 진행하세요.
+        </p>
+    </div>
+
+    <div class="content-card">
+
+        <div class="steps">
+
+            <div class="step active">
+                <div class="step-number">1</div>
+                <span>데이터 업로드</span>
+            </div>
+
+            <div class="step-line"></div>
+
+            <div class="step">
+                <div class="step-number">2</div>
+                <span>AI 분석</span>
+            </div>
+
+            <div class="step-line"></div>
+
+            <div class="step">
+                <div class="step-number">3</div>
+                <span>결과 확인</span>
+            </div>
+
+        </div>
+
+        <section class="upload-box" id="uploadBox">
+
+            <div class="upload-content">
+
+                <h3>EEG 데이터 파일을 업로드하세요</h3>
+
+                <p>
+                    분석할 환자의 EEG 데이터 파일을 선택해주세요.
+                </p>
+
+                <label for="eegFile" class="file-button">
+                    파일 선택
+                </label>
+
+                <input
+                    type="file"
+                    id="eegFile"
+                    accept=".edf,.bdf,.txt"
+                >
+
+                <div class="file-info" id="fileInfo">
+                    지원 형식: .edf, .bdf, .txt
+                </div>
+
+            </div>
+
+        </section>
+
+        <div class="analyze-area">
+
+            <button
+                class="primary-button"
+                id="analyzeButton"
+                disabled
+                onclick="goToResult()"
+            >
+                분석 결과 페이지로 이동
+            </button>
+
+        </div>
+
+    </div>
+
+</main>
+
+<footer>
+    <strong>EEG Rehabilitation Assessment System</strong>
+    <br>
+    AI-Based Stroke Rehabilitation Status Evaluation
+    <br>
+    EEG Data Analysis & Rehabilitation Support
+</footer>
+
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>
