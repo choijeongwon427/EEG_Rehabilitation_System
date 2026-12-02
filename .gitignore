@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+.env
+
+# 업로드 및 원본 EEG 데이터
+uploads/
+*.edf
+*.bdf
+*.mat
+*.npz
+*.npy
+
+# 수정 전 백업과 일회용 패치 (PC에만 보관)
+*.bak_*
+patch_*.py
+templates/index_backup.html
+
+# 예전 mock 결과 화면 (현재 페이지에서 사용하지 않음)
+static/js/results.js
+static/mock/
+
+# 압축 백업
+*.zip

@@ -1,8 +1,7 @@
-
+﻿
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -12,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 
 <body>
@@ -26,9 +25,10 @@
     </div>
 
     <nav>
-    <a href="{{ url_for('index') }}" class="active">파일 업로드</a>
-    <a href="{{ url_for('result') }}">분석 결과</a>
-</nav>
+        <a href="{{ url_for('index') }}" class="active">파일 업로드</a>
+        <a href="{{ url_for('result') }}">분석 결과</a>
+        <a href="{{ url_for('compare') }}">전후 비교</a>
+    </nav>
 </header>
 
 <main class="page-container">
@@ -84,10 +84,12 @@
                 <input
                     type="file"
                     id="eegFile"
-                    accept=".edf,.bdf,.txt"
+                    accept=".mat,.npz,.npy,.csv"
                 >
 
-                
+                <p class="file-info" id="fileInfo">
+                    지원 형식: .mat, .npz, .npy, .csv
+                </p>
 
             </div>
 
@@ -119,5 +121,6 @@
 </footer>
 
 <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+
 </body>
 </html>

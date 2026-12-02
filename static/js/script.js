@@ -1,45 +1,112 @@
 
 // =====================================
 // EEG Rehabilitation Assessment
+// Firebase 익명 인증 및 EEG 업로드 연동
 // =====================================
 
-// HTML 요소 가져오기
 const eegFile = document.getElementById("eegFile");
 const fileInfo = document.getElementById("fileInfo");
 const analyzeButton = document.getElementById("analyzeButton");
 const uploadBox = document.getElementById("uploadBox");
 
+const ALLOWED_EXTENSIONS = ["mat", "npz", "npy", "csv"];
+const MAX_FILE_SIZE = 8 * 1024 * 1024;
+const MAX_SAVED_RECORDS = 100;
 
-// =====================================
-// 1. 파일 선택 기능
-// =====================================
+// 업로드 요청 중복 방지 (저장 POST는 자동 재시도하지 않는다)
+let uploadInProgress = false;
 
-if (eegFile) {
-
-    eegFile.addEventListener("change", function () {
-
-        handleFile(this.files[0]);
-
+// Firebase 클라이언트 로딩 및 익명 인증 시작
+const clientPromise = import("/static/js/firebase-client.mjs")
+    .then(async ({ eegClient, authReady }) => {
+        await authReady;
+        console.log("Firebase 익명 인증 완료");
+        return eegClient;
     });
 
+clientPromise.catch((error) => {
+    console.error("Firebase 초기화 실패:", error);
+});
+
+
+// =====================================
+// 1. 사용자별 기록 관리
+// =====================================
+
+// Firebase UID별 저장 키 생성
+function getRecordStorageKey(uid) {
+    return "eegSavedRecords:" + uid;
+}
+
+// 저장된 기록 목록 불러오기
+function getSavedRecords(uid) {
+    try {
+        const raw = localStorage.getItem(getRecordStorageKey(uid));
+
+        if (!raw) return [];
+
+        const records = JSON.parse(raw);
+
+        if (!Array.isArray(records)) return [];
+
+        return records.filter((record) =>
+            record &&
+            typeof record.id === "string" &&
+            typeof record.fileName === "string"
+        );
+    } catch (error) {
+        console.error("기록 목록 읽기 실패:", error);
+        return [];
+    }
+}
+
+// 업로드 성공 기록 추가
+function saveRecordToHistory(uid, resultId, fileName) {
+    const records = getSavedRecords(uid);
+
+    // 동일 ID 중복 저장 방지
+    const filtered = records.filter(
+        (record) => record.id !== resultId
+    );
+
+    const newRecord = {
+        id: resultId,
+        fileName: fileName,
+        uploadedAt: new Date().toISOString()
+    };
+
+    // 최신 기록을 맨 앞에 추가
+    filtered.unshift(newRecord);
+
+    // 최대 100개 유지
+    const limitedRecords = filtered.slice(0, MAX_SAVED_RECORDS);
+
+    localStorage.setItem(
+        getRecordStorageKey(uid),
+        JSON.stringify(limitedRecords)
+    );
+
+    return newRecord;
 }
 
 
-// 파일 검사
-function handleFile(file) {
+// =====================================
+// 2. 파일 선택 및 검증
+// =====================================
 
+function handleFile(file) {
     if (!file) return;
 
-    const allowedExtensions = ["edf", "bdf", "txt"];
+    // 업로드 중에는 파일 변경을 막는다
+    if (uploadInProgress) {
+        alert("업로드가 진행 중입니다. 완료된 뒤 다른 파일을 선택해 주세요.");
+        return;
+    }
 
-    const extension = file.name
-        .split(".")
-        .pop()
-        .toLowerCase();
+    const extension = file.name.split(".").pop().toLowerCase();
 
-    if (!allowedExtensions.includes(extension)) {
-
-        alert("지원하지 않는 파일 형식입니다.");
+    if (!ALLOWED_EXTENSIONS.includes(extension)) {
+        alert("MAT, NPZ, NPY, CSV 파일만 업로드할 수 있습니다.");
 
         eegFile.value = "";
 
@@ -49,139 +116,255 @@ function handleFile(file) {
 
         if (fileInfo) {
             fileInfo.textContent =
-                "지원 형식: .edf, .bdf, .txt";
+                "지원 형식: .mat, .npz, .npy, .csv";
         }
 
         return;
     }
 
-    // 파일 이름 표시
-    if (fileInfo) {
-        fileInfo.textContent =
-            "선택된 파일: " + file.name;
+    if (file.size > MAX_FILE_SIZE) {
+        alert("파일 크기는 8 MiB 이하여야 합니다.");
+
+        eegFile.value = "";
+
+        if (analyzeButton) {
+            analyzeButton.disabled = true;
+        }
+
+        return;
     }
 
-    // 분석 버튼 활성화
+    if (fileInfo) {
+        fileInfo.textContent = "선택한 파일: " + file.name;
+    }
+
     if (analyzeButton) {
         analyzeButton.disabled = false;
     }
 
-    // 선택한 파일 이름 저장
-    sessionStorage.setItem(
-        "eegFileName",
-        file.name
-    );
+    sessionStorage.setItem("eegFileName", file.name);
+    sessionStorage.removeItem("eegAssessmentId");
+}
 
+if (eegFile) {
+    eegFile.addEventListener("change", function () {
+        handleFile(this.files[0]);
+    });
 }
 
 
 // =====================================
-// 2. 드래그 앤 드롭
+// 3. 드래그 앤 드롭
 // =====================================
 
 if (uploadBox) {
-
-    uploadBox.addEventListener("dragover", function(e) {
-
-        e.preventDefault();
-
+    uploadBox.addEventListener("dragover", function (event) {
+        event.preventDefault();
         uploadBox.classList.add("dragover");
-
     });
 
-
-    uploadBox.addEventListener("dragleave", function() {
-
+    uploadBox.addEventListener("dragleave", function () {
         uploadBox.classList.remove("dragover");
-
     });
 
-
-    uploadBox.addEventListener("drop", function(e) {
-
-        e.preventDefault();
-
+    uploadBox.addEventListener("drop", function (event) {
+        event.preventDefault();
         uploadBox.classList.remove("dragover");
 
-        const file = e.dataTransfer.files[0];
+        const file = event.dataTransfer.files[0];
 
-        if (!file) return;
+        if (!file || !eegFile) return;
+
+        // 업로드 중에는 파일 변경을 막는다
+        if (uploadInProgress) {
+            alert("업로드가 진행 중입니다. 완료된 뒤 다른 파일을 선택해 주세요.");
+            return;
+        }
 
         const dataTransfer = new DataTransfer();
-
         dataTransfer.items.add(file);
 
         eegFile.files = dataTransfer.files;
 
         handleFile(file);
-
     });
-
 }
 
 
 // =====================================
-// 3. 결과 페이지로 이동
+// 4. EEG 업로드 및 결과 페이지 이동
 // =====================================
 
-function goToResult() {
-    const eegFile = document.getElementById("eegFile");
+window.goToResult = async function () {
+    // 업로드 중 중복 요청 차단
+    if (uploadInProgress) return;
 
     if (!eegFile || eegFile.files.length === 0) {
-        alert("EEG 파일을 먼저 선택해주세요.");
+        alert("먼저 EEG 파일을 선택해 주세요.");
         return;
     }
 
-    sessionStorage.setItem(
-        "eegFileName",
-        eegFile.files[0].name
-    );
+    const file = eegFile.files[0];
+    const extension = file.name.split(".").pop().toLowerCase();
 
-    window.location.href = "/result";
-}
+    if (!ALLOWED_EXTENSIONS.includes(extension)) {
+        alert("지원하지 않는 파일 형식입니다.");
+        return;
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+        alert("파일 크기는 8 MiB 이하여야 합니다.");
+        return;
+    }
+
+    uploadInProgress = true;
+
+    if (analyzeButton) {
+        analyzeButton.disabled = true;
+        analyzeButton.textContent = "업로드 및 분석 요청 중...";
+    }
+
+    if (fileInfo) {
+        fileInfo.textContent = "Firebase 인증 및 서버 연결 확인 중...";
+    }
+
+    try {
+        const eegClient = await clientPromise;
+
+        // 현재 Firebase 익명 사용자 확인
+        const user = await eegClient.ensureAuth();
+
+        if (!user || !user.uid) {
+            throw new Error("Firebase 사용자 정보를 확인할 수 없습니다.");
+        }
+
+        if (fileInfo) {
+            fileInfo.textContent = "EEG 파일 업로드 중...";
+        }
+
+        // 백엔드에 EEG 파일 저장 및 분석 요청
+        const result = await eegClient.save(file);
+
+        if (!result || !result.id) {
+            throw new Error(
+                "서버 응답에서 결과 ID를 확인할 수 없습니다."
+            );
+        }
+
+        // 현재 결과 페이지용 정보
+        sessionStorage.setItem("eegAssessmentId", result.id);
+        sessionStorage.setItem("eegFileName", file.name);
+
+        // 사용자별 기록 목록에 메타데이터 저장
+        try {
+            saveRecordToHistory(user.uid, result.id, file.name);
+            console.log("EEG 기록 목록 저장 완료");
+        } catch (storageError) {
+            console.error(
+                "브라우저 기록 목록 저장 실패:",
+                storageError
+            );
+
+            alert(
+                "EEG 분석은 서버에 저장되었지만 브라우저 기록 목록에는 추가하지 못했습니다."
+            );
+        }
+
+        if (fileInfo) {
+            fileInfo.textContent =
+                "업로드 완료. 결과 페이지로 이동합니다.";
+        }
+
+        window.location.href = "/result";
+
+    } catch (error) {
+        console.error("EEG 업로드 오류:", error);
+
+        let message = error.message ||
+            "EEG 업로드에 실패했습니다.";
+
+        if (error.status === 401) {
+            message =
+                "인증에 실패했습니다. 페이지를 새로고침한 후 다시 시도해 주세요.";
+        } else if (error.status === 413) {
+            message = "업로드 용량 제한을 초과했습니다.";
+        } else if (error.status === 415) {
+            message = "지원하지 않는 파일 형식입니다.";
+        } else if (error.status === 422) {
+            message =
+                "EEG 데이터 형식이나 내부 데이터 구성을 확인해 주세요.";
+        } else if (error.status === 429) {
+            message =
+                "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+        } else if (error.status === 503) {
+            message =
+                "서버가 바쁘거나 저장 기능을 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+        } else if (error.status === 502 || error.status === 504) {
+            message =
+                "분석 서버가 응답하지 않았습니다(" + error.status + "). 무료 서버가 깨어나는 중일 수 있으니 1~2분 뒤 한 번만 다시 시도해 주세요.";
+        } else if (error.status >= 500) {
+            message =
+                "서버 오류가 발생했습니다(" + error.status + "). 오류 시각을 백엔드 담당자에게 전달해 주세요.";
+        } else if (error.name === "AbortError") {
+            message =
+                "응답 시간이 초과되었습니다. 서버에는 저장되었을 수 있으니, 다시 올리기 전에 잠시 기다려 주세요.";
+        } else if (!error.status && error.name === "TypeError") {
+            message =
+                "서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.";
+        }
+
+        alert(message);
+
+        if (fileInfo) {
+            fileInfo.textContent = "업로드 실패: " + message;
+        }
+
+    } finally {
+        uploadInProgress = false;
+
+        if (analyzeButton) {
+            analyzeButton.disabled =
+                !eegFile || !eegFile.files.length;
+
+            analyzeButton.textContent =
+                "분석 결과 페이지로 이동";
+        }
+    }
+};
 
 
 // =====================================
-// 4. 결과 페이지 파일 이름 표시
+// 5. 결과 페이지 파일명 표시
 // =====================================
 
 const selectedFileName =
     document.getElementById("selectedFileName");
 
 if (selectedFileName) {
-
     const savedFileName =
         sessionStorage.getItem("eegFileName");
 
-    if (savedFileName) {
-
-        selectedFileName.textContent = savedFileName;
-
-    } else {
-
-        selectedFileName.textContent =
-            "선택된 파일이 없습니다.";
-
-    }
-
+    selectedFileName.textContent = savedFileName
+        ? savedFileName
+        : "선택한 파일이 없습니다.";
 }
 
 
 // =====================================
-// 5. 뇌 활성화 영상 출력 기능
+// 6. 뇌 활성화 영상 출력 기능
 // =====================================
 
-function displayBrainVideo(videoUrl, type = "video") {
-
-    const display =
-        document.getElementById("brainDisplay");
+window.displayBrainVideo = function (
+    videoUrl,
+    type = "video"
+) {
+    const display = document.getElementById("brainDisplay");
 
     if (!display) return;
 
     display.innerHTML = "";
 
     if (type === "gif") {
-
         const img = document.createElement("img");
 
         img.src = videoUrl;
@@ -190,7 +373,6 @@ function displayBrainVideo(videoUrl, type = "video") {
         display.appendChild(img);
 
     } else {
-
         const video = document.createElement("video");
 
         video.src = videoUrl;
@@ -200,35 +382,5 @@ function displayBrainVideo(videoUrl, type = "video") {
         video.muted = true;
 
         display.appendChild(video);
-
     }
-
-}
-
-
-// =====================================
-// 6. 재활 평가 점수 출력 기능
-// =====================================
-
-function displayAssessmentResult(score, status) {
-
-    const fmScore =
-        document.getElementById("fmScore");
-
-    const resultStatus =
-        document.getElementById("resultStatus");
-
-    if (fmScore) {
-
-        fmScore.innerHTML =
-            `${score} <small>/ 100</small>`;
-
-    }
-
-    if (resultStatus) {
-
-        resultStatus.textContent = status;
-
-    }
-
-}
+};

@@ -1,6 +1,9 @@
-
 import os
+import mimetypes
 from flask import Flask, render_template, url_for
+
+# .mjs 파일을 JavaScript 모듈로 인식하도록 등록 (브라우저가 ES 모듈로 읽으려면 필요)
+mimetypes.add_type("text/javascript", ".mjs")
 
 app = Flask(__name__)
 
@@ -38,6 +41,11 @@ def result():
         media_url=media_url,
         media_type=media_type
     )
+
+
+@app.route("/compare")
+def compare():
+    return render_template("compare.html")
 
 
 if __name__ == "__main__":

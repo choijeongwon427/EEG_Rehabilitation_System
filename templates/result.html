@@ -13,6 +13,18 @@
 
     <link rel="stylesheet"
           href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/viz.css') }}">
+
+    <!-- Three.js importmap -->
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
 </head>
 
 <body>
@@ -28,6 +40,7 @@
     <nav>
         <a href="{{ url_for('index') }}">파일 업로드</a>
         <a href="{{ url_for('result') }}" class="active">분석 결과</a>
+        <a href="{{ url_for('compare') }}">전후 비교</a>
     </nav>
 </header>
 
@@ -44,7 +57,9 @@
 
     <div class="content-card">
 
+        <!-- 진행 단계 -->
         <div class="steps">
+
             <div class="step active">
                 <div class="step-number">1</div>
                 <span>데이터 업로드</span>
@@ -63,107 +78,252 @@
                 <div class="step-number">3</div>
                 <span>결과 확인</span>
             </div>
+
         </div>
 
+        <!-- 결과 영역 -->
         <section class="result-grid">
 
-            <!-- BRAIN VISUALIZATION -->
+            <!-- 왼쪽: EEG 시각화 -->
             <div class="panel">
 
                 <div class="panel-header">
-                    <h3>뇌 활성화 시각화</h3>
-                    <span class="panel-tag">MP4 / GIF 지원</span>
+                    <h3>EEG 시각화</h3>
+                    <span class="panel-tag">두피 전극 신호</span>
                 </div>
 
-                <div class="brain-display" id="brainDisplay">
+                <!-- 시각화 탭 -->
+                <div class="viz-tabs">
+                    <button type="button"
+                            class="viz-tab active"
+                            data-tab="waveform">
+                        EEG 파형
+                    </button>
 
-                    {% if media_type == "mp4" %}
+                    <button type="button"
+                            class="viz-tab"
+                            data-tab="electrodes">
+                        3D 전극
+                    </button>
 
-                        <video
-                            id="brainVideo"
-                            controls
-                            autoplay
-                            muted
-                            loop
-                            playsinline
-                            style="width:100%; max-width:100%; height:auto;">
+                    <button type="button"
+                            class="viz-tab"
+                            data-tab="heatmap">
+                        주파수 히트맵
+                    </button>
 
-                            <source
-                                src="{{ media_url }}"
-                                type="video/mp4">
+                    <button type="button"
+                            class="viz-tab"
+                            data-tab="spectrogram">
+                        스펙트로그램
+                    </button>
+                </div>
 
-                            브라우저에서 동영상을 재생할 수 없습니다.
-                        </video>
+                <!-- EEG 파형 -->
+                <div class="viz-pane" id="pane-waveform">
 
-                        <p id="mediaError" style="display:none;">
-                            MP4 재생에 실패했습니다. GIF를 불러오는 중입니다.
-                        </p>
+                    <div class="viz-controls">
+                        <label for="waveChannel">채널</label>
+                        <select id="waveChannel"></select>
 
-                        <img
-                            id="brainGif"
-                            src="{{ url_for('static', filename='videos/brain_activation.gif') }}"
-                            alt="뇌 활성화 GIF"
-                            style="display:none; width:100%; height:auto;">
+                        <label for="waveMode">표시</label>
+                        <select id="waveMode">
+                            <option value="mean">세션 평균</option>
+                            <option value="trial">대표 trial</option>
+                        </select>
+                    </div>
 
-                    {% elif media_type == "gif" %}
+                    <div class="viz-body">
+                        <div class="viz-chart" id="waveChart"></div>
+                    </div>
 
-                        <img
-                            src="{{ media_url }}"
-                            alt="뇌 활성화 GIF"
-                            style="width:100%; height:auto;">
+                    <div class="viz-note" id="waveNote"></div>
 
-                    {% else %}
+                </div>
 
-                        <p>
-                            뇌 활성화 영상 파일이 없습니다.<br>
-                            static/videos 폴더에 MP4 또는 GIF 파일을 넣어주세요.
-                        </p>
+                <!-- 3D 전극 -->
+                <div class="viz-pane"
+                     id="pane-electrodes"
+                     hidden>
 
-                    {% endif %}
+                    <div class="viz-controls">
+                        <label for="elecView">시점</label>
+
+                        <select id="elecView">
+                            <option value="top">위에서 (위쪽이 전방)</option>
+                            <option value="front">앞에서</option>
+                            <option value="back">뒤에서</option>
+                            <option value="left">왼쪽에서</option>
+                            <option value="right">오른쪽에서</option>
+                        </select>
+
+                        <button type="button"
+                                id="elecPlay"
+                                style="border:1px solid #DCE5D9;background:#fff;color:#34483B;border-radius:7px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer;">
+                            재생
+                        </button>
+                    </div>
+
+                    <div class="viz-body">
+                        <div class="viz-chart" id="elecCanvas"></div>
+                    </div>
+
+                    <div class="viz-controls"
+                         style="margin:10px 0 0;">
+
+                        <label for="elecWindow">시간 구간</label>
+
+                        <input type="range"
+                               id="elecWindow"
+                               min="0"
+                               max="0"
+                               step="1"
+                               value="0"
+                               style="flex:1;min-width:140px;accent-color:#748E72;">
+
+                        <span id="elecTime"></span>
+                    </div>
+
+                    <div class="viz-controls"
+                         style="margin:8px 0 0;">
+
+                        <span>낮음</span>
+
+                        <span style="display:inline-block;width:140px;height:8px;border-radius:4px;background:linear-gradient(90deg,#C5D6C0,#3A5A3D);"></span>
+
+                        <span>높음</span>
+
+                        <span id="elecRange"></span>
+                    </div>
+
+                    <div class="viz-note" id="elecNote"></div>
+
+                </div>
+
+                <!-- 주파수 히트맵 -->
+                <div class="viz-pane"
+                     id="pane-heatmap"
+                     hidden>
+
+                    <div class="viz-controls">
+                        <label for="heatScale">표시</label>
+
+                        <select id="heatScale">
+                            <option value="linear">선형 파워 (μV²)</option>
+                            <option value="log">로그 파워 (log10 μV²)</option>
+                        </select>
+                    </div>
+
+                    <div class="viz-body">
+                        <div class="viz-chart" id="heatChart"></div>
+                    </div>
+
+                    <div class="viz-note" id="heatNote"></div>
+
+                </div>
+
+                <!-- 스펙트로그램 -->
+                <div class="viz-pane"
+                     id="pane-spectrogram"
+                     hidden>
+
+                    <div class="viz-controls">
+                        <label for="specChannel">채널</label>
+                        <select id="specChannel"></select>
+                    </div>
+
+                    <div class="viz-body">
+                        <div class="viz-chart" id="specChart"></div>
+                    </div>
+
+                    <div class="viz-note" id="specNote"></div>
 
                 </div>
 
             </div>
 
-            <!-- REHABILITATION SCORE -->
-            <div class="panel">
+            <!-- 오른쪽: EEG 분석 결과 -->
+            <div class="panel" id="assessmentPanel">
 
                 <div class="panel-header">
-                    <h3>재활 평가 결과</h3>
+                    <h3>EEG 분석 결과</h3>
                 </div>
 
+                <!-- CNN 분석 및 세션 요약 -->
                 <div class="score-box">
 
                     <div class="score-item">
-                        <h4>Fugl-Meyer 점수</h4>
+                        <h4>CNN 분류 결과</h4>
 
-                        <div class="score" id="fmScore">
-                            -- <small>/ 100</small>
+                        <div class="score" id="cnnLabel">
+                            -- <small></small>
                         </div>
                     </div>
 
                     <div class="vertical-line"></div>
 
                     <div class="score-item">
-                        <h4>평가 결과</h4>
+                        <h4>세션 요약</h4>
 
-                        <div class="result-status" id="resultStatus">
+                        <div class="result-status"
+                             id="sessionSummary">
                             분석 대기 중
                         </div>
                     </div>
 
                 </div>
 
+                <!-- FMA 연구용 추정치 (백엔드 results.regression) -->
+                <div class="score-box">
+
+                    <div class="score-item">
+                        <h4>FMA 연구용 추정치</h4>
+
+                        <div class="score" id="fmaScore">
+                            -- <small></small>
+                        </div>
+                    </div>
+
+                    <div class="vertical-line"></div>
+
+                    <div class="score-item">
+                        <h4>추정치 안내</h4>
+
+                        <div class="result-status"
+                             id="fmaSummary">
+                            분석 대기 중
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- 데이터 안내 및 주의사항 -->
                 <div class="info-message">
-                    실제 평가 결과는 AI 분석 API 연결 후 표시됩니다.
+
+                    <div id="dataSourceNote"></div>
+
+                    <div>
+                        연구용 프로토타입이며 임상 진단이나 재활 판정에 사용할 수 없습니다.
+                    </div>
+
+                    <div>
+                        FMA 추정치는 검증되지 않은 연구용 값이며 실제 Fugl-Meyer 평가나 재활 판정이 아닙니다.
+                    </div>
+
+                    <div id="fmaDetail"></div>
+
+                    <div id="noticeText"></div>
+
                 </div>
 
             </div>
 
         </section>
 
+        <!-- 하단 버튼 -->
         <div class="result-actions">
-            <a href="{{ url_for('index') }}" class="secondary-button">
+            <a href="{{ url_for('index') }}"
+               class="secondary-button">
                 다른 파일 업로드
             </a>
         </div>
@@ -180,7 +340,16 @@
     EEG Data Analysis & Rehabilitation Support
 </footer>
 
+<!-- 외부 라이브러리 -->
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+
+<!-- 기존 공통 스크립트 -->
 <script src="{{ url_for('static', filename='js/script.js') }}"></script>
-<script src="{{ url_for('static', filename='js/result-media.js') }}"></script>
+
+<!-- 결과 화면 모듈 -->
+<script type="module"
+        src="{{ url_for('static', filename='js/result.js') }}">
+</script>
+
 </body>
 </html>

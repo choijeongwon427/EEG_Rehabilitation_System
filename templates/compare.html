@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>재활 전후 비교</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/viz.css') }}">
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/compare.css') }}">
+</head>
+
+<body>
+
+<header>
+    <div class="logo-area">
+        <div>
+            <h1>EEG Rehabilitation Assessment</h1>
+            <p>뇌파 기반 뇌졸중 재활 상태 평가 시스템</p>
+        </div>
+    </div>
+
+    <nav>
+        <a href="{{ url_for('index') }}">파일 업로드</a>
+        <a href="{{ url_for('result') }}">분석 결과</a>
+        <a href="{{ url_for('compare') }}" class="active">전후 비교</a>
+    </nav>
+</header>
+
+<main class="page-container">
+
+    <div class="page-heading">
+        <small>REHABILITATION COMPARISON</small>
+        <h2>재활 전후 비교</h2>
+        <p>
+            저장된 두 EEG 분석 기록의 CNN 결과와
+            주파수 대역 변화를 나란히 비교합니다.
+        </p>
+    </div>
+
+    <div class="content-card" id="comparePanel">
+
+        <!-- 비교할 기록 선택 -->
+        <div class="panel compare-block">
+
+            <div class="panel-header">
+                <h3>비교할 기록 선택</h3>
+                <span class="panel-tag">저장된 분석 기록</span>
+            </div>
+
+            <div class="compare-form">
+
+                <div class="compare-field">
+                    <label for="beforeSelect">전 기록 (before)</label>
+                    <select id="beforeSelect">
+                        <option value="">기록을 불러오는 중입니다</option>
+                    </select>
+                    <input type="text"
+                           id="beforeIdInput"
+                           placeholder="또는 기록 ID 직접 입력"
+                           autocomplete="off"
+                           spellcheck="false">
+                </div>
+
+                <div class="compare-field">
+                    <label for="afterSelect">후 기록 (after)</label>
+                    <select id="afterSelect">
+                        <option value="">기록을 불러오는 중입니다</option>
+                    </select>
+                    <input type="text"
+                           id="afterIdInput"
+                           placeholder="또는 기록 ID 직접 입력"
+                           autocomplete="off"
+                           spellcheck="false">
+                </div>
+
+            </div>
+
+            <div class="viz-note" id="recordNote"></div>
+
+            <label class="compare-confirm">
+                <input type="checkbox" id="sameProtocolCheck">
+                두 기록이 같은 참가자이며 같은 측정 프로토콜로 측정되었음을 확인합니다.
+            </label>
+
+            <div class="result-actions">
+                <button type="button" class="secondary-button" id="compareButton" disabled>
+                    비교하기
+                </button>
+            </div>
+
+        </div>
+
+        <div class="info-message" id="compareMessages">
+            인증을 확인하는 중입니다.
+        </div>
+
+        <!-- 비교 결과 (성공 시 표시) -->
+        <div id="compareResult" hidden>
+
+            <div class="compare-meta" id="compareMeta"></div>
+
+            <section class="result-grid compare-block">
+
+                <!-- CNN 비교 -->
+                <div class="panel">
+
+                    <div class="panel-header">
+                        <h3>CNN 분류 비교</h3>
+                        <span class="panel-tag">후 − 전</span>
+                    </div>
+
+                    <div id="cnnTable"></div>
+
+                </div>
+
+                <!-- 주파수 대역 변화 그래프 -->
+                <div class="panel">
+
+                    <div class="panel-header">
+                        <h3>주파수 대역 변화</h3>
+                        <span class="panel-tag">μV²</span>
+                    </div>
+
+                    <div class="viz-body">
+                        <div class="viz-chart" id="bandChart"></div>
+                    </div>
+
+                    <div class="viz-note" id="bandNote"></div>
+
+                </div>
+
+            </section>
+
+            <!-- 주파수 대역 표 -->
+            <div class="panel compare-block">
+
+                <div class="panel-header">
+                    <h3>주파수 대역별 전후 값</h3>
+                    <span class="panel-tag">전체 채널 평균 파워</span>
+                </div>
+
+                <div id="bandTable"></div>
+
+            </div>
+
+        </div>
+
+        <div class="result-actions">
+            <a href="{{ url_for('result') }}" class="secondary-button">
+                분석 결과로 돌아가기
+            </a>
+        </div>
+
+    </div>
+
+</main>
+
+<footer>
+    <strong>EEG Rehabilitation Assessment System</strong>
+    <br>
+    AI-Based Stroke Rehabilitation Status Evaluation
+    <br>
+    EEG Data Analysis &amp; Rehabilitation Support
+</footer>
+
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script type="module" src="{{ url_for('static', filename='js/compare.js') }}"></script>
+</body>
+</html>
