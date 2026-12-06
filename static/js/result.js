@@ -1060,11 +1060,53 @@ function setupCorticalTab() {
     pane.id = "pane-cortical";
     pane.hidden = true;
 
+    // 전체 화면 버튼 (3D 뇌 화면을 크게 보기)
+    const controls = document.createElement("div");
+    controls.className = "viz-controls";
+
+    const fullButton = document.createElement("button");
+    fullButton.type = "button";
+    fullButton.textContent = "전체 화면으로 보기";
+    fullButton.style.padding = "7px 14px";
+    fullButton.style.border = "1px solid #748E72";
+    fullButton.style.borderRadius = "8px";
+    fullButton.style.background = "#FFFFFF";
+    fullButton.style.color = "#526B50";
+    fullButton.style.fontFamily = "inherit";
+    fullButton.style.fontWeight = "700";
+    fullButton.style.cursor = "pointer";
+
+    controls.appendChild(fullButton);
+
     const body = document.createElement("div");
     body.className = "viz-body";
-    body.style.height = "520px";
+    // 뇌 화면과 조절 메뉴가 한 번에 보이도록 높이를 넉넉하게 잡는다
+    body.style.height = "min(880px, 85vh)";
     body.style.padding = "0";
     body.style.overflow = "hidden";
+    body.style.background = "#111111";
+
+    fullButton.addEventListener("click", () => {
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        } else if (body.requestFullscreen) {
+            body.requestFullscreen().catch((error) => {
+                console.error("전체 화면 전환 실패:", error);
+            });
+        }
+    });
+
+    document.addEventListener("fullscreenchange", () => {
+        const isFull = document.fullscreenElement === body;
+
+        fullButton.textContent = isFull
+            ? "전체 화면 닫기"
+            : "전체 화면으로 보기";
+
+        // 전체 화면에서는 화면 전체를 채운다
+        body.style.height = isFull ? "100vh" : "min(880px, 85vh)";
+        body.style.borderRadius = isFull ? "0" : "";
+    });
 
     corticalFrame = document.createElement("iframe");
     corticalFrame.id = "corticalFrame";
@@ -1085,7 +1127,7 @@ function setupCorticalTab() {
         "탭을 누르면 3D 뇌 시각화를 불러옵니다."
     ]);
 
-    pane.append(body, corticalNote);
+    pane.append(controls, body, corticalNote);
     panes[panes.length - 1].after(pane);
 }
 
@@ -1136,7 +1178,8 @@ async function renderCortical() {
 
         lines.push(
             "연구용 실험 결과이며 실제 병변 위치나 임상 판단에 사용할 수 없습니다.",
-            "마우스로 드래그하여 회전하고 휠로 확대·축소할 수 있습니다."
+            "마우스로 드래그하여 회전하고 휠로 확대·축소할 수 있습니다.",
+            "'전체 화면으로 보기'를 누르면 크게 볼 수 있고, Esc 키로 돌아옵니다."
         );
 
         setLines(corticalNote, lines);
