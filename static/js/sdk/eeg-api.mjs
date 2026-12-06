@@ -1,70 +1,15 @@
-﻿
-import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-
-import {
-    getAuth,
-    signInAnonymously,
-    onAuthStateChanged
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-
-export const BASE = "https://eeg-backend-71p2.onrender.com";
+﻿export const BASE = "https://eeg-backend-71p2.onrender.com";
 
 const EEG = "/api/eeg";
 
-export function makeClient(firebaseConfig) {
-    // Firebase 앱 중복 초기화 방지
-    const app = getApps().length
-        ? getApp()
-        : initializeApp(firebaseConfig);
-
-    const auth = getAuth(app);
-
-    // 최초 인증 상태 확인 후 익명 로그인
-    const authReady = new Promise((resolve, reject) => {
-        let unsubscribe = () => {};
-
-        unsubscribe = onAuthStateChanged(
-            auth,
-            async (user) => {
-                unsubscribe();
-
-                try {
-                    if (user) {
-                        resolve(user);
-                    } else {
-                        const credential = await signInAnonymously(auth);
-                        resolve(credential.user);
-                    }
-                } catch (error) {
-                    reject(error);
-                }
-            },
-            (error) => {
-                unsubscribe();
-                reject(error);
-            }
-        );
-    });
-
-    // 인증 완료 보장
-    async function ensureAuth() {
-        let user = await authReady;
-
-        if (!user) {
-            const credential = await signInAnonymously(auth);
-            user = credential.user;
-        }
-
-        return user;
-    }
-
+// 백엔드에서 로그인과 토큰 기능을 제거했으므로 인증 없이 요청한다. (2026-12-06)
+export function makeClient() {
     // 공통 API 요청
     async function call(
         path,
         {
             method = "GET",
             body,
-            publicRoute = false,
             timeoutMs = 180000,
             signal
         } = {}
@@ -72,15 +17,6 @@ export function makeClient(firebaseConfig) {
         const headers = new Headers({
             Accept: "application/json"
         });
-
-        if (!publicRoute) {
-            const user = await ensureAuth();
-
-            headers.set(
-                "Authorization",
-                `Bearer ${await user.getIdToken()}`
-            );
-        }
 
         if (body !== undefined && !(body instanceof FormData)) {
             headers.set("Content-Type", "application/json");
@@ -174,16 +110,12 @@ export function makeClient(firebaseConfig) {
     };
 
     return {
-        auth,
-        ensureAuth,
-        watchAuth: (callback) => onAuthStateChanged(auth, callback),
-
         // 서버 상태 확인
         health: () =>
-            call("/health", { publicRoute: true }),
+            call("/health"),
 
         modelHealth: () =>
-            call(EEG + "/health", { publicRoute: true }),
+            call(EEG + "/health"),
 
         // EEG 시각화 미리보기
         preview: (file, signal) =>

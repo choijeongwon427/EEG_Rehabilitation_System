@@ -1,7 +1,6 @@
-
 // =====================================
 // EEG Rehabilitation Assessment
-// Firebase 익명 인증 및 EEG 업로드 연동
+// EEG 업로드 연동 (2026-12-06 백엔드 로그인 제거에 맞춰 수정)
 // =====================================
 
 const eegFile = document.getElementById("eegFile");
@@ -16,16 +15,19 @@ const MAX_SAVED_RECORDS = 100;
 // 업로드 요청 중복 방지 (저장 POST는 자동 재시도하지 않는다)
 let uploadInProgress = false;
 
-// Firebase 클라이언트 로딩 및 익명 인증 시작
+// API 클라이언트 로딩 (로그인 없음)
 const clientPromise = import("/static/js/firebase-client.mjs")
-    .then(async ({ eegClient, authReady }) => {
-        await authReady;
-        console.log("Firebase 익명 인증 완료");
-        return eegClient;
-    });
+    .then(({ eegClient }) => eegClient);
 
 clientPromise.catch((error) => {
-    console.error("Firebase 초기화 실패:", error);
+    console.error("API 클라이언트 불러오기 실패:", error);
+});
+
+// 3D 뇌 시각화 보관 모듈 (업로드 응답에만 있는 cortical_3d.html 저장)
+const corticalStorePromise = import("/static/js/cortical-store.mjs");
+
+corticalStorePromise.catch((error) => {
+    console.error("3D 뇌 보관 모듈 불러오기 실패:", error);
 });
 
 
@@ -33,7 +35,7 @@ clientPromise.catch((error) => {
 // 1. 사용자별 기록 관리
 // =====================================
 
-// Firebase UID별 저장 키 생성
+// 기록 목록 저장 키 생성 (로그인이 없어 uid는 "local" 고정)
 function getRecordStorageKey(uid) {
     return "eegSavedRecords:" + uid;
 }
@@ -225,24 +227,21 @@ window.goToResult = async function () {
     }
 
     if (fileInfo) {
-        fileInfo.textContent = "Firebase 인증 및 서버 연결 확인 중...";
+        fileInfo.textContent = "서버 연결 확인 중... 서버가 깨어나는 중이면 1~2분 걸릴 수 있습니다.";
     }
 
     try {
         const eegClient = await clientPromise;
 
-        // 현재 Firebase 익명 사용자 확인
+        // 기록 목록 저장용 사용자 (로그인이 없어 브라우저 단위 고정값)
         const user = await eegClient.ensureAuth();
-
-        if (!user || !user.uid) {
-            throw new Error("Firebase 사용자 정보를 확인할 수 없습니다.");
-        }
 
         if (fileInfo) {
             fileInfo.textContent = "EEG 파일 업로드 중...";
         }
 
-        // 백엔드에 EEG 파일 저장 및 분석 요청
+        // 백엔드에 EEG 파일 저장 및 분석 요청 (한 번만 보낸다)
+        // 응답: id, results.cnn(예측한 손), results.regression(FMA), visualization.cortical_3d
         const result = await eegClient.save(file);
 
         if (!result || !result.id) {
@@ -255,7 +254,19 @@ window.goToResult = async function () {
         sessionStorage.setItem("eegAssessmentId", result.id);
         sessionStorage.setItem("eegFileName", file.name);
 
-        // 사용자별 기록 목록에 메타데이터 저장
+        // 3D 뇌 시각화는 다시 불러오는 응답에 없으므로 지금 브라우저에 보관한다.
+        try {
+            const { saveCortical } = await corticalStorePromise;
+            const cortical = result.visualization?.cortical_3d;
+
+            if (cortical && cortical.status === "completed") {
+                await saveCortical(result.id, cortical);
+            }
+        } catch (corticalError) {
+            console.error("3D 뇌 시각화 보관 실패:", corticalError);
+        }
+
+        // 기록 목록에 메타데이터 저장
         try {
             saveRecordToHistory(user.uid, result.id, file.name);
             console.log("EEG 기록 목록 저장 완료");
@@ -283,9 +294,9 @@ window.goToResult = async function () {
         let message = error.message ||
             "EEG 업로드에 실패했습니다.";
 
-        if (error.status === 401) {
+        if (error.status === 401 || error.status === 403) {
             message =
-                "인증에 실패했습니다. 페이지를 새로고침한 후 다시 시도해 주세요.";
+                "서버가 요청을 거부했습니다(" + error.status + "). 백엔드 담당자에게 오류 시각을 전달해 주세요.";
         } else if (error.status === 413) {
             message = "업로드 용량 제한을 초과했습니다.";
         } else if (error.status === 415) {

@@ -5,6 +5,7 @@ import {
     spectrogram,
     BANDS
 } from "./sdk/chart-adapters.mjs";
+import { loadCortical } from "./cortical-store.mjs";
 
 // =====================================
 // DOM 요소
@@ -60,6 +61,21 @@ let playTimer = null;
 
 // 결과 ID가 없을 때 표시하는 오류 코드
 const NO_ID_CODE = "NO_ASSESSMENT_ID";
+
+// 3D 뇌 시각화 탭 요소 (HTML을 바꾸지 않고 탭과 화면을 만든다)
+let corticalFrame = null;
+let corticalNote = null;
+let corticalState = "idle";
+
+// CNN 예측 라벨을 한국어 손 이름으로 표시
+const HAND_LABELS = {
+    Left: "왼손",
+    Right: "오른손"
+};
+
+function handName(label) {
+    return HAND_LABELS[label] || label || "--";
+}
 
 
 // =====================================
@@ -173,6 +189,13 @@ function getChannels() {
 function showCnn(cnn) {
     if (!cnnLabel || !sessionSummary) return;
 
+    // 제목을 '예측한 손'으로 바꾼다 (HTML은 그대로 둔다)
+    const cnnTitle = cnnLabel.closest(".score-item")?.querySelector("h4");
+
+    if (cnnTitle) {
+        cnnTitle.textContent = "예측한 손 (운동 상상)";
+    }
+
     if (!cnn || cnn.status !== "completed") {
         cnnLabel.textContent = "--";
 
@@ -190,7 +213,7 @@ function showCnn(cnn) {
     cnnLabel.replaceChildren();
 
     cnnLabel.appendChild(
-        document.createTextNode(label + " ")
+        document.createTextNode(handName(label) + " ")
     );
 
     const small = document.createElement("small");
@@ -206,8 +229,8 @@ function showCnn(cnn) {
 
         lines.push(
             "Trial " + (summary.trialCount ?? "--") +
-            "개 (Left " + (counts.Left ?? 0) +
-            " / Right " + (counts.Right ?? 0) + ")"
+            "개 (왼손 " + (counts.Left ?? 0) +
+            " / 오른손 " + (counts.Right ?? 0) + ")"
         );
 
         if (Number.isFinite(summary.meanTrialConfidence)) {
@@ -219,8 +242,8 @@ function showCnn(cnn) {
     }
 
     lines.push(
-        "확률 Left " + pct(probabilities.Left) +
-        " / Right " + pct(probabilities.Right)
+        "확률 왼손 " + pct(probabilities.Left) +
+        " / 오른손 " + pct(probabilities.Right)
     );
 
     setLines(sessionSummary, lines);
@@ -350,7 +373,8 @@ const renderers = {
     waveform: renderWaveform,
     electrodes: renderElectrodes,
     heatmap: renderHeatmap,
-    spectrogram: renderSpectrogram
+    spectrogram: renderSpectrogram,
+    cortical: renderCortical
 };
 
 function setupTabs() {
@@ -772,9 +796,6 @@ function renderHeatmap() {
 }
 
 
-
-
-
 // =====================================
 // PSD 곡선 (8~40Hz, 서버 psd_spectrum_8_40hz 그대로 사용)
 // =====================================
@@ -1015,6 +1036,122 @@ function renderSpectrogram() {
 
 
 // =====================================
+// 3D 뇌 시각화 (서버 cortical_3d.html을 iframe srcdoc으로 표시)
+// 업로드 직후 이 브라우저에 보관한 것만 표시할 수 있다.
+// =====================================
+
+function setupCorticalTab() {
+    const tabs = document.querySelector(".viz-tabs");
+    const panes = document.querySelectorAll(".viz-pane");
+
+    if (!tabs || !panes.length || document.getElementById("pane-cortical")) {
+        return;
+    }
+
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "viz-tab";
+    tab.dataset.tab = "cortical";
+    tab.textContent = "3D 뇌";
+    tabs.appendChild(tab);
+
+    const pane = document.createElement("div");
+    pane.className = "viz-pane";
+    pane.id = "pane-cortical";
+    pane.hidden = true;
+
+    const body = document.createElement("div");
+    body.className = "viz-body";
+    body.style.height = "520px";
+    body.style.padding = "0";
+    body.style.overflow = "hidden";
+
+    corticalFrame = document.createElement("iframe");
+    corticalFrame.id = "corticalFrame";
+    corticalFrame.title = "3D 뇌 시각화";
+    corticalFrame.setAttribute("sandbox", "allow-scripts");
+    corticalFrame.style.width = "100%";
+    corticalFrame.style.height = "100%";
+    corticalFrame.style.border = "none";
+    corticalFrame.style.display = "block";
+
+    body.appendChild(corticalFrame);
+
+    corticalNote = document.createElement("div");
+    corticalNote.className = "viz-note";
+    corticalNote.id = "corticalNote";
+
+    setLines(corticalNote, [
+        "탭을 누르면 3D 뇌 시각화를 불러옵니다."
+    ]);
+
+    pane.append(body, corticalNote);
+    panes[panes.length - 1].after(pane);
+}
+
+async function renderCortical() {
+    if (!resultData || !corticalFrame) return;
+    if (corticalState === "loading" || corticalState === "done") return;
+
+    corticalState = "loading";
+
+    setLines(corticalNote, [
+        "3D 뇌 시각화를 불러오는 중입니다. 파일이 커서 몇 초 걸릴 수 있습니다."
+    ]);
+
+    try {
+        const assessmentId = sessionStorage.getItem("eegAssessmentId");
+        const saved = await loadCortical(assessmentId);
+
+        if (!saved || !saved.html) {
+            corticalState = "missing";
+
+            setLines(corticalNote, [
+                "이 기록의 3D 뇌 시각화가 이 브라우저에 없습니다.",
+                "3D 뇌 시각화는 업로드 직후 응답에만 포함되어, 업로드한 브라우저에 최근 10개까지만 보관됩니다.",
+                "다른 브라우저에서 올렸거나 이전 버전에서 올린 기록이면 다시 업로드해야 볼 수 있습니다."
+            ]);
+            return;
+        }
+
+        corticalFrame.srcdoc = saved.html;
+        corticalState = "done";
+
+        const meta = saved.meta || {};
+        const lines = [
+            "서버가 계산한 피질 소스 추정 결과를 그대로 표시합니다."
+        ];
+
+        if (meta.isPatientSpecific === false) {
+            lines.push(
+                "표준 뇌 모형" +
+                (meta.geometry ? "(" + meta.geometry + ")" : "") +
+                " 위의 추정치이며 환자 개인의 뇌 구조가 아닙니다."
+            );
+        }
+
+        if (Number.isFinite(meta.sourceCount)) {
+            lines.push("소스 지점 " + meta.sourceCount.toLocaleString("ko-KR") + "개");
+        }
+
+        lines.push(
+            "연구용 실험 결과이며 실제 병변 위치나 임상 판단에 사용할 수 없습니다.",
+            "마우스로 드래그하여 회전하고 휠로 확대·축소할 수 있습니다."
+        );
+
+        setLines(corticalNote, lines);
+    } catch (error) {
+        console.error("3D brain view error:", error);
+        corticalState = "idle";
+
+        setLines(corticalNote, [
+            "3D 뇌 시각화를 불러오지 못했습니다: " + error.message
+        ]);
+    }
+}
+
+
+// =====================================
 // 저장된 기록 선택 (새 탭 등 결과 ID가 없을 때)
 // 이 브라우저에 저장된 업로드 기록만 보여 준다.
 // =====================================
@@ -1185,7 +1322,7 @@ async function loadResultData() {
         throw error;
     }
 
-    // Firebase 익명 인증 완료 대기
+    // 로그인 없음 (기존 코드 호환용, 바로 끝난다)
     await authReady;
 
     // 저장된 기록의 기본 정보와 시각화 데이터 조회
@@ -1230,7 +1367,7 @@ function resultErrorMessage(error) {
     }
 
     if (status === 401) {
-        return "인증에 실패했습니다(401). 페이지를 새로고침한 뒤 다시 시도해 주세요.";
+        return "서버가 요청을 거부했습니다(401). 오류 시각을 백엔드 담당자에게 전달해 주세요.";
     }
 
     if (status === 403) {
@@ -1270,6 +1407,7 @@ function resultErrorMessage(error) {
 // =====================================
 
 async function init() {
+    setupCorticalTab();
     setupTabs();
     setupHeatmap();
 
